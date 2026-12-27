@@ -1,11 +1,18 @@
 import os
 import platform
-import shutil
 import subprocess
 import sys
 import time
 from collections.abc import Callable
 from threading import Thread
+
+from configs.config import PYTHON3
+from configs.python_network import (
+    PYTHON_CONFIG,
+    NetworkBridgeConfig,
+    NetworkConfig,
+    NetworkNamespaceConfig,
+)
 
 
 class NetworkError(Exception):
@@ -13,15 +20,13 @@ class NetworkError(Exception):
 
 
 class NetworkNamespace:
-    def __init__(
-        self, name: str, veth: str, peer: str, ip: str, isolated: bool = False
-    ) -> None:
-        self.name = name
-        self.veth = veth
-        self.peer = peer
-        self.ip = ip
+    def __init__(self, config: NetworkNamespaceConfig) -> None:
+        self.name = config.name
+        self.veth = config.veth
+        self.peer = config.peer
+        self.ip = config.ip
+        self.isolated = config.isolated
         self.up = False
-        self.isolated = isolated
 
         self.proc: subprocess.Popen[str] | None = None
         self.thread: Thread | None = None
@@ -29,7 +34,6 @@ class NetworkNamespace:
         self._create_network_namespace()
 
     def __repr__(self) -> str:
-
         return f"netns: {self.name}, veth: {self.veth}, peer: {self.peer}, ip: {self.ip}, up: {self.up}, isolated: {self.isolated}"
 
     def stop(self) -> None:
@@ -51,6 +55,8 @@ class NetworkNamespace:
         except subprocess.TimeoutExpired:
             self.proc.kill()
             self.proc.wait()
+        finally:
+            self.proc = None
 
     def capture_stdout(self) -> None:
         if self.proc is None:
@@ -64,16 +70,15 @@ class NetworkNamespace:
 
     def exec(
         self,
-        *args: str,
+        args: list[str],
     ) -> None:
-        try:
-            self.kill_proc()
-            command = ["ip", "netns", "exec", self.name] + list(args)
-            self.proc = subprocess.Popen(command, stdout=subprocess.PIPE, text=True)
-            self.thread = Thread(target=self.capture_stdout, daemon=True)
-            self.thread.start()
-        except subprocess.CalledProcessError as e:
-            print(f"Error executing command {str(*args)}: {e}")
+        self.kill_proc()
+        command = ["ip", "netns", "exec", self.name] + list(args)
+        self.proc = subprocess.Popen(
+            command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
+        )
+        self.thread = Thread(target=self.capture_stdout, daemon=True)
+        self.thread.start()
 
     def _create_network_namespace(self) -> None:
         try:
@@ -152,8 +157,8 @@ class NetworkNamespace:
 
 
 class NetworkBridge:
-    def __init__(self, name: str) -> None:
-        self.name = name
+    def __init__(self, config: NetworkBridgeConfig) -> None:
+        self.name = config.name
         self.up = False
         self.isolated: list[NetworkNamespace] = []
         self.non_isolated: list[NetworkNamespace] = []
@@ -219,20 +224,20 @@ class Network:
     VETH_PEER = "veth"
     BRIDGE = "vbr"
 
-    def __init__(self, non_isolated: int, isolated: int) -> None:
-        self.non_isolated = non_isolated
-        self.isolated = isolated
-        self.n = non_isolated + isolated
-        self.namespaces: dict[str, NetworkNamespace] = {}
-        self.bridge: NetworkBridge | None = None
+    # TODO make a config initialization
+    def __init__(self, config: NetworkConfig) -> None:
+        self.config = config
+        self.bridge = NetworkBridge(config.bridge)
+        self.namespaces = self._create_namespaces()
 
     def __str__(self) -> str:
         return f"{self.bridge}\nNetworkNamespaces:\n{'\n'.join(f'  {key}: {val}' for key, val in self.namespaces.items())}"
 
     # TODO verify everyhting is up
     def run(self) -> None:
-        self._create_bridge()
-        self._create_namespaces()
+        for netns_config in self.config.namespaces:
+            netns = self.namespaces[netns_config.name]
+            netns.exec(netns_config.cmds)
 
     def stop(self) -> None:
         for ns in self.namespaces.values():
@@ -240,12 +245,12 @@ class Network:
         if self.bridge:
             self.bridge.stop()
 
-    def exec(self, netns_name: str, *args: str) -> bool:
+    def exec(self, netns_name: str, args: list[str]) -> bool:
         netns = self.namespaces.get(netns_name)
         if not netns:
             print(f"{netns_name} does not exist")
             return False
-        netns.exec(*args)
+        netns.exec(args)
         return True
 
     def get_namespaces(
@@ -264,53 +269,32 @@ class Network:
             snapshot += f"  {key} : {value.last_stdout}\n"
         return snapshot
 
-    def _create_bridge(self) -> None:
-        self.bridge = NetworkBridge(self.BRIDGE)
-
-    def _create_namespaces(self) -> None:
+    def _create_namespaces(self) -> dict[str, NetworkNamespace]:
         if self.bridge is None:
             raise NetworkError("Bridge has not been created")
 
-        for i in range(self.n):
-            netns_name = f"{self.NETNS_PRE}{i}"
-            isolated = not i < self.non_isolated
-            netns = NetworkNamespace(
-                netns_name,
-                f"{self.VETH_PRE}{i}",
-                self.VETH_PEER,
-                f"10.0.0.{i + 1}/24",
-                isolated,
-            )
-            self.namespaces[netns_name] = netns
+        namespaces: dict[str, NetworkNamespace] = {}
+
+        for netns_config in self.config.namespaces:
+            netns = NetworkNamespace(netns_config)
+            namespaces[netns_config.name] = netns
             self.bridge.connect_netns(netns)
+        return namespaces
 
 
 def main() -> None:
-
     if platform.system() != "Linux":
         sys.exit(f"platform.system() {platform.system()} != Linux")
 
     if os.geteuid() != 0:
         sys.exit("Must be ran with sudo")
 
-    PYTHON3 = shutil.which("python3")
     if PYTHON3 is None:
         sys.exit("Could not find python3 path")
 
-    network = Network(1, 2)
+    network = Network(PYTHON_CONFIG)
     try:
         network.run()
-        servers = network.get_namespaces(lambda ns: not ns.isolated)
-        clients = network.get_namespaces(lambda ns: ns.isolated)
-        if len(servers) == 0:
-            raise NetworkError("No servers were initialized")
-        if len(clients) == 0:
-            print("No clients were initialized")
-            return
-        server = servers[0]
-        server.exec(PYTHON3, "dummy_process.py")
-        for client in clients:
-            client.exec(PYTHON3, "dummy_process.py")
         while True:
             print("\033[H\033[J", end="")
             print(network)

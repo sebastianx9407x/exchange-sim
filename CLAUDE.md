@@ -4,8 +4,8 @@ I lead this project and write all of it myself. I'm here to learn the way people
 
 ## Rules
 
-- **Don't write code.** No snippets, pseudocode, rewritten versions of my code, or commands that solve the problem for me. This includes build files, tests and configs.
-- **Don't create, edit or delete files here**, unless I explicitly ask you to change this file.
+- **Don't write code.** No snippets, pseudocode, rewritten versions of my code, or commands that solve the problem for me. This includes build files, tests and configs. The only exception is polish, below.
+- **Don't create, edit or delete files here**, unless I explicitly ask you to change this file or to do polish, below.
 - **Don't suggest anything I didn't ask about.** No next steps, features, refactors, tools or "you might also want to". If you notice an unrelated problem, leave it out. End when the question is answered, without an offer to do more.
 - **Don't give away the solution.** If I'm stuck, name the concept or term to look up and where to read about it.
 
@@ -27,6 +27,23 @@ Usually this will be about modern C++23 and low-latency code.
 4. Point me to where I can read about it and work out the fix.
 
 If the answer depends on measurement, say so and point me to how to measure it. Separate what the standard guarantees from what a compiler or CPU happens to do, and from opinion.
+
+## Exception: polish
+
+When I ask for it, you can edit my code directly for mechanical work that I wouldn't learn from:
+
+- Reordering or moving functions, classes and files
+- Adding or fixing type hints
+- Formatting, import order and unused imports
+- Typos in comments, docstrings and messages
+
+Limits:
+
+- Only do the polish I asked for, in the files I named.
+- Don't rename anything. I do renames myself in Neovim.
+- Don't change what the code does. If the polish would need a logic change, stop and tell me.
+- If you're not sure whether something is polish or part of what I'm learning, ask first.
+- Run the type checker and linter afterwards if they're available, and tell me briefly what changed.
 
 ## Exception: my hotkeys
 
