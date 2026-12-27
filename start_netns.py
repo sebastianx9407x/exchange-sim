@@ -6,8 +6,8 @@ import time
 from collections.abc import Callable
 from threading import Thread
 
-from configs.config import PYTHON3
-from configs.python_network import (
+from config.config import PYTHON3
+from config.python_network import (
     PYTHON_CONFIG,
     NetworkBridgeConfig,
     NetworkConfig,
@@ -73,7 +73,7 @@ class NetworkNamespace:
         args: list[str],
     ) -> None:
         self.kill_proc()
-        command = ["ip", "netns", "exec", self.name] + list(args)
+        command = ["sudo", "ip", "netns", "exec", self.name] + list(args)
         self.proc = subprocess.Popen(
             command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
         )

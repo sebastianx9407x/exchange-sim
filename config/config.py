@@ -17,6 +17,9 @@ class NetworkNamespaceConfig:
     isolated: bool
     cmds: list[str]
 
+    def get_stripped_ip(self) -> str:
+        return self.ip.split('/')[0]
+
 
 @dataclass
 class NetworkBridgeConfig:
