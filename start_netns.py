@@ -1,3 +1,5 @@
+import argparse
+import importlib
 import os
 import platform
 import subprocess
@@ -6,9 +8,7 @@ import time
 from collections.abc import Callable
 from threading import Thread
 
-from config.config import PYTHON3
-from config.python_network import (
-    PYTHON_CONFIG,
+from config.config import (
     NetworkBridgeConfig,
     NetworkConfig,
     NetworkNamespaceConfig,
@@ -283,16 +283,23 @@ class Network:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="script to start network namespaces",
+    )
+    parser.add_argument("config")
+    args = parser.parse_args()
+    config_file: NetworkConfig = args.config
+
     if platform.system() != "Linux":
         sys.exit(f"platform.system() {platform.system()} != Linux")
 
     if os.geteuid() != 0:
         sys.exit("Must be ran with sudo")
 
-    if PYTHON3 is None:
-        sys.exit("Could not find python3 path")
 
-    network = Network(PYTHON_CONFIG)
+    module = importlib.import_module(f"config.{config_file}")
+
+    network = Network(module.CONFIG)
     try:
         network.run()
         while True:
