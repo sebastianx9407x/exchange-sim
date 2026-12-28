@@ -296,7 +296,6 @@ def main() -> None:
     if os.geteuid() != 0:
         sys.exit("Must be ran with sudo")
 
-
     module = importlib.import_module(f"config.{config_file}")
 
     network = Network(module.CONFIG)
